@@ -79,7 +79,9 @@
         "zod": "^3.22.2 || ^4.0.0"
     },
     "publishConfig": {
-        "@skillnter:registry": "https://npm.pkg.github.com/"
+        "@skillnter:registry": "https://npm.pkg.github.com/",
+        "access": "public",
+        "provenance": true
     },
     "files": [
         "dist/index.js",
