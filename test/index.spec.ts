@@ -1,84 +1,125 @@
+/// <reference path="./express4.d.ts" />
+import type { AddressInfo } from "node:net";
+import type { Server } from "node:http";
+import type {
+  ErrorRequestHandler,
+  NextFunction,
+  Request,
+  Response,
+} from "express";
+import express5 from "express";
+import express4 from "express4";
 import { KitHttpError } from "http-error-kit";
+import { KitExpressMiddleware } from "@wthek/express-middleware";
+import * as z4 from "zod";
+import * as zMini from "zod/mini";
+import * as z3 from "zod3";
 import { KitZodExpressInterceptor } from "../src";
-import { z, ZodError } from "zod";
-import type { Request, Response } from "express";
-import { UNPROCESSABLE_ENTITY } from "http-response-status-code";
-import * as zodTransformerPkg from "@wthek/zod-transformer";
+import type { IKitZodTransformerOptions } from "../src";
+
+type Parse = (body: unknown) => unknown;
+
+// A schema per Zod build; each parse throws that build's error.
+const parsers: Record<string, Parse> = {
+  "zod 4": (body) => z4.object({ email: z4.string() }).parse(body),
+  "zod/mini": (body) => zMini.object({ email: zMini.string() }).parse(body),
+  "zod 3": (body) => z3.object({ email: z3.string() }).parse(body),
+};
+
+const expresses = { "Express 5": express5, "Express 4": express4 } as const;
+
+interface IReply {
+  status: number;
+  body: { statusCode: number; message: string; details?: unknown };
+}
+
+async function post(
+  createApp: typeof express5,
+  parse: Parse,
+  {
+    options,
+    finalHandler,
+    thrown,
+  }: {
+    options?: IKitZodTransformerOptions;
+    finalHandler?: ErrorRequestHandler;
+    thrown?: unknown;
+  } = {},
+): Promise<IReply> {
+  const app = createApp();
+  app.use(createApp.json());
+  app.post("/users", (req: Request, res: Response) => {
+    if (thrown !== undefined) throw thrown;
+    res.json(parse(req.body));
+  });
+  app.use(KitZodExpressInterceptor(options));
+  app.use(finalHandler ?? KitExpressMiddleware());
+
+  const server: Server = await new Promise((resolve) => {
+    const s = app.listen(0, () => resolve(s));
+  });
+  try {
+    const { port } = server.address() as AddressInfo;
+    const res = await fetch(`http://127.0.0.1:${port}/users`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ email: 1 }),
+    });
+    return { status: res.status, body: (await res.json()) as IReply["body"] };
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+}
 
 describe("KitZodExpressInterceptor", () => {
-    let next: jest.Mock;
-    const sampleZodError = z
-        .object({ username: z.string() })
-        .safeParse({ username: 123 }).error!;
-
-    beforeEach(() => {
-        next = jest.fn();
-    });
-
-    it("should transform ZodError into KitHttpError and pass to next", () => {
-        const interceptor = KitZodExpressInterceptor();
-        interceptor(
-            sampleZodError,
-            null as unknown as Request,
-            null as unknown as Response,
-            next
-        );
-        expect(next).toHaveBeenCalledTimes(1);
-        const passedError = next.mock.calls[0][0];
-        expect(passedError).toBeInstanceOf(KitHttpError);
-        expect(passedError).not.toBeInstanceOf(ZodError);
-        expect(passedError.message).toBe("Zod Validation Failed");
-        expect(passedError.getInputs()?.statusCode).toBe(400);
-    });
-
-    it("should pass options to transformer when options are provided", () => {
-        const interceptor = KitZodExpressInterceptor({
-            message: "Custom validation failure",
-            statusCode: UNPROCESSABLE_ENTITY,
+  describe.each(Object.entries(expresses))("on %s", (_name, createApp) => {
+    it.each(Object.entries(parsers))(
+      "answers 400 with the issues for a %s error",
+      async (_zod, parse) => {
+        const { status, body } = await post(createApp, parse);
+        expect(status).toBe(400);
+        expect(body.message).toBe("Zod Validation Failed");
+        expect(body.details).toMatchObject({
+          issues: [expect.objectContaining({ path: ["email"] })],
         });
-        interceptor(
-            sampleZodError,
-            null as unknown as Request,
-            null as unknown as Response,
-            next
-        );
-        expect(next).toHaveBeenCalledTimes(1);
-        const passedError = next.mock.calls[0][0];
-        expect(passedError).toBeInstanceOf(KitHttpError);
-        expect(passedError.message).toBe("Custom validation failure");
-        expect(passedError.getInputs()?.statusCode).toBe(422);
+      },
+    );
+
+    it("uses the message and status from the options", async () => {
+      const { status, body } = await post(createApp, parsers["zod 4"], {
+        options: { message: "Invalid user", statusCode: 422 },
+      });
+      expect(status).toBe(422);
+      expect(body.message).toBe("Invalid user");
     });
 
-    it("should pass non-ZodError unchanged to next", () => {
-        const regularError = new Error("Standard database error");
-        const interceptor = KitZodExpressInterceptor();
-        interceptor(
-            regularError,
-            null as unknown as Request,
-            null as unknown as Response,
-            next
-        );
-        expect(next).toHaveBeenCalledTimes(1);
-        expect(next.mock.calls[0][0]).toBe(regularError);
+    it("passes any other error on unchanged", async () => {
+      const original = new Error("db down");
+      let received: unknown;
+      const finalHandler: ErrorRequestHandler = (
+        error: unknown,
+        _req: Request,
+        res: Response,
+        // eslint-disable-next-line @typescript-eslint/no-unused-vars
+        _next: NextFunction,
+      ) => {
+        received = error;
+        res.status(500).json({ statusCode: 500, message: "caught" });
+      };
+      const { status } = await post(createApp, parsers["zod 4"], {
+        finalHandler,
+        thrown: original,
+      });
+      expect(status).toBe(500);
+      expect(received).toBe(original);
     });
 
-    it("should handle unexpected exception in catch block gracefully", () => {
-        const spy = jest
-            .spyOn(zodTransformerPkg, "fromZodError")
-            .mockImplementation(() => {
-                throw new Error("Unexpected transformer crash");
-            });
-
-        const interceptor = KitZodExpressInterceptor();
-        interceptor(
-            sampleZodError,
-            null as unknown as Request,
-            null as unknown as Response,
-            next
-        );
-
-        expect(next).toHaveBeenCalledTimes(1);
-        expect(next.mock.calls[0][0].message).toBe("Unexpected transformer crash");
-        spy.mockRestore();
+    it("passes a KitHttpError on unchanged", async () => {
+      const { status, body } = await post(createApp, parsers["zod 4"], {
+        thrown: new KitHttpError(409, "Email taken"),
+      });
+      expect(status).toBe(409);
+      expect(body.message).toBe("Email taken");
     });
+  });
 });

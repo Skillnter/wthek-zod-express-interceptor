@@ -14,7 +14,7 @@ _Built for Express projects using [`http-error-kit`][http-error-kit], this inter
 [![Codacy Badge](https://app.codacy.com/project/badge/Grade/81ed9450fcc0416aa32973457a220193)](https://app.codacy.com/gh/Skillnter/wthek-zod-express-interceptor/dashboard?utm_source=gh&utm_medium=referral&utm_content=&utm_campaign=Badge_grade)
 ![npms.io (final)](https://img.shields.io/npms-io/maintenance-score/%40wthek/zod-express-interceptor?color=brightgreen)
 ![npm](https://img.shields.io/npm/dy/%40wthek%2Fzod-express-interceptor)
-![npm bundle size (version)](https://img.shields.io/bundlephobia/minzip/%40wthek%2Fzod-express-interceptor/1.2.0)
+[![Bundle Size](https://img.shields.io/bundlejs/size/%40wthek%2Fzod-express-interceptor)](https://bundlejs.com/?q=%40wthek%2Fzod-express-interceptor)
 ![NPM Type Definitions](https://img.shields.io/npm/types/%40wthek%2Fzod-express-interceptor)
 [![Socket Badge](https://socket.dev/api/badge/npm/package/@wthek/zod-express-interceptor/)](https://socket.dev/npm/package/@wthek/zod-express-interceptor/overview/)
 [![GitHub Pages](https://img.shields.io/badge/GitHub%20Pages-121013?logo=github&logoColor=white)](https://skillnter.github.io/wthek-zod-express-interceptor/)
@@ -26,30 +26,34 @@ _Built for Express projects using [`http-error-kit`][http-error-kit], this inter
 
 ## Features
 
--   **Express-native** – Built specifically for Express request/response lifecycle
--   **Automatic ZodError Handling** – Captures **Zod** errors and transforms them into `HttpError.BadRequest`
--   **Configurable Options** – Customize the error message and HTTP status code (e.g. 422 Unprocessable Entity)
--   **Built on WTHek stack** – Fully compatible with `@wthek/express-middleware`
--   **Keeps raw Zod issues** – Sends all validation issue data in structured `details`
--   **Plug-and-play logic** – Minimal setup, no need to wrap schema validation manually
--   **Composable** – Can be used alongside `@wthek/*-middleware` extension
+- **Express-native** – Built specifically for Express request/response lifecycle
+- **Automatic Zod error handling** – Turns Zod validation errors into `http-error-kit` errors (`400` by default)
+- **Every Zod build** – Zod 3, Zod 4 and Zod Mini, from ES modules and CommonJS, on Express 4 and 5
+- **Configurable Options** – Customize the error message and HTTP status code (e.g. 422 Unprocessable Entity)
+- **Built on WTHek stack** – Fully compatible with `@wthek/express-middleware`
+- **Keeps raw Zod issues** – Sends all validation issue data in structured `details`
+- **Plug-and-play logic** – Minimal setup, no need to wrap schema validation manually
+- **Composable** – Can be used alongside `@wthek/*-middleware` extension
 
 ## Table of Content
 
--   [Installation](#installation)
--   [Usage](#usage)
--   [Options](#options)
--   [AI Agent Integration](#ai-agent-integration)
--   [Explore More WTHek Extensions](#explore-more-wthek-extensions)
--   [People](#people)
--   [Donations](#donations)
--   [License](#license)
+- [Installation](#installation)
+- [Usage](#usage)
+- [Options](#options)
+- [Migrating from 1.x](#migrating-from-1x)
+- [AI Agent Integration](#ai-agent-integration)
+- [Explore More WTHek Extensions](#explore-more-wthek-extensions)
+- [People](#people)
+- [Donations](#donations)
+- [License](#license)
 
 ## Installation
 
 ```console
-npm install @wthek/zod-express-interceptor
+npm install @wthek/zod-express-interceptor @wthek/express-middleware http-error-kit
 ```
+
+> **Peer dependencies:** install `http-error-kit` 2.x next to this package, as above. Your app and this package then share one copy of the kit, including its formatter configuration. Express 4 or 5 and Zod 3.22+ or 4 are peers too. The interceptor only converts errors; an error handler such as `@wthek/express-middleware` sends the response.
 
 ## Usage
 
@@ -61,26 +65,24 @@ This ensures Zod validation errors are transformed into `http-error-kit` errors 
 
 > _If the interceptor is placed before your routes, it won't catch the Zod errors since those are thrown inside route execution — **after middleware execution phase**._
 
-```Typescript
-import express from 'express';
-import { z } from 'zod';
-import { KitZodExpressInterceptor } from '@wthek/zod-express-interceptor';
-import { KitExpressMiddleware } from '@wthek/express-middleware';
+```typescript
+import express from "express";
+import { z } from "zod";
+import { KitZodExpressInterceptor } from "@wthek/zod-express-interceptor";
+import { KitExpressMiddleware } from "@wthek/express-middleware";
 
 const app = express();
 
 app.use(express.json());
 
+app.post("/user", (req, res) => {
+  const schema = z.object({
+    name: z.string(),
+    age: z.number().min(18),
+  });
 
-
-app.post('/user', (req, res) => {
-    const schema = z.object({
-        name: z.string(),
-        age: z.number().min(18),
-    });
-
-    const parsed = schema.parse(req.body); // Will throw if invalid
-    res.send({ status: 'ok', parsed });
+  const parsed = schema.parse(req.body); // Will throw if invalid
+  res.send({ status: "ok", parsed });
 });
 
 // ✅ Place interceptor AFTER your routes
@@ -94,30 +96,32 @@ app.listen(3000);
 
 ### With Options
 
-```Typescript
-import { KitZodExpressInterceptor } from '@wthek/zod-express-interceptor';
+```typescript
+import { KitZodExpressInterceptor } from "@wthek/zod-express-interceptor";
 
 // Use 422 Unprocessable Entity with a custom message
-app.use(KitZodExpressInterceptor({
+app.use(
+  KitZodExpressInterceptor({
     message: "Invalid payload provided",
     statusCode: 422,
-}));
+  }),
+);
 
 app.use(KitExpressMiddleware());
 ```
 
 ## Options
 
-| Option       | Type     | Default                  | Description                                                |
-| ------------ | -------- | ------------------------ | ---------------------------------------------------------- |
-| `message`    | `string` | `"Zod Validation Failed"`| Custom error message for the transformed error.            |
-| `statusCode` | `number` | `400`                    | Custom HTTP status code to assign to the validation error. |
+| Option       | Type     | Default                   | Description                                                |
+| ------------ | -------- | ------------------------- | ---------------------------------------------------------- |
+| `message`    | `string` | `"Zod Validation Failed"` | Custom error message for the transformed error.            |
+| `statusCode` | `number` | `400`                     | Custom HTTP status code to assign to the validation error. |
 
 ### Optional: Custom Formatting with `KitHttpErrorConfig`
 
 To define how your error responses look in production:
 
-```Typescript
+```typescript
 import { KitHttpErrorConfig } from "http-error-kit";
 
 KitHttpErrorConfig.configureFormatter(
@@ -151,12 +155,18 @@ KitHttpErrorConfig.configureFormatter(
 }
 ```
 
+## Migrating from 1.x
+
+- **More Zod builds are recognised** (through `@wthek/zod-transformer` 2.0). 1.x missed errors from Zod 3, `zod/v3`, `zod/mini` or another copy of Zod, which then reached your error handler as unknown errors, usually a `500`.
+- **Requires `http-error-kit` 2.x**, as a peer dependency.
+
 ## AI Agent Integration
 
 When building with AI coding assistants (Claude Code, Cursor, GitHub Copilot, Antigravity, Devin), add the following directive to your project's `.cursorrules`, `.github/copilot-instructions.md`, or system prompt:
 
 ```markdown
 ### Zod Express Error Handling Rule
+
 - When building Express apps with Zod validation, register `@wthek/zod-express-interceptor` immediately after routes.
 - Follow the sequence: Routes -> `app.use(KitZodExpressInterceptor())` -> `app.use(KitExpressMiddleware())`.
 - In route handlers, forward validation errors via `next(err)` to allow automatic conversion into `http-error-kit` errors.
@@ -176,11 +186,11 @@ The original author of the project is [Himanshu Bansal][skillnter]
 
 **This is all voluntary work**, so if you want to support my efforts you can
 
--   [Buy Me A Coffee](https://www.buymeacoffee.com/skillnter)
--   [Paypal](https://www.paypal.me/skillnte)
--   [GitHub Sponsor](https://github.com/sponsors/Skillnter)
--   [Patreon](https://www.patreon.com/skillnter)
--   [Open Collective](https://opencollective.com/skillnter)
+- [Buy Me A Coffee](https://www.buymeacoffee.com/skillnter)
+- [Paypal](https://www.paypal.me/skillnte)
+- [GitHub Sponsor](https://github.com/sponsors/Skillnter)
+- [Patreon](https://www.patreon.com/skillnter)
+- [Open Collective](https://opencollective.com/skillnter)
 
 You can also use the following:
 
