@@ -1,7 +1,7 @@
 {
   "name": "@wthek/zod-express-interceptor",
   "version": "2.0.0",
-  "description": "Express middleware interceptor that transforms Zod validation errors into structured http-error-kit formatted errors.",
+  "description": "Express middleware that turns Zod validation errors (Zod 3, Zod 4 and Zod Mini) into structured http-error-kit errors, sent by @wthek/express-middleware with their status and issues. Express 4 and 5.",
   "main": "dist/index.js",
   "module": "dist/esm/index.js",
   "types": "dist/index.d.ts",

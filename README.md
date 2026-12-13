@@ -125,33 +125,34 @@ To define how your error responses look in production:
 import { KitHttpErrorConfig } from "http-error-kit";
 
 KitHttpErrorConfig.configureFormatter(
-    (statusCode, message, details, ...args) => ({
-        code: statusCode,
-        msg: message,
-        extra: details,
-        traceId: args[0] || "0fcb44cb-4f09-4900-8c4f-73ddd37ffe0b",
-    })
+  (statusCode, message, details, ...args) => ({
+    code: statusCode,
+    msg: message,
+    extra: details,
+    traceId: args[0] || "0fcb44cb-4f09-4900-8c4f-73ddd37ffe0b",
+  }),
 );
+```
 
+A body that fails `z.object({ age: z.number().min(18) })` with `{ "age": 16 }` then gets (Zod 4; Zod 3 words its issues differently):
 
-// Response
+```json
 {
-    "code": 400,
-    "msg": "Zod validation failed",
-    "extra": {
-        "issues": [
-            {
-                "code": "too_small",
-                "minimum": 18,
-                "type": "number",
-                "inclusive": true,
-                "exact": false,
-                "message": "Number must be greater than or equal to 18",
-                "path": ["age"]
-            }
-        ]
-    },
-    "traceId": "0fcb44cb-4f09-4900-8c4f-73ddd37ffe0b"
+  "code": 400,
+  "msg": "Zod Validation Failed",
+  "extra": {
+    "issues": [
+      {
+        "origin": "number",
+        "code": "too_small",
+        "minimum": 18,
+        "inclusive": true,
+        "path": ["age"],
+        "message": "Too small: expected number to be >=18"
+      }
+    ]
+  },
+  "traceId": "0fcb44cb-4f09-4900-8c4f-73ddd37ffe0b"
 }
 ```
 
