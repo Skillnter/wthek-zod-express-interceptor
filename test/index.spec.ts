@@ -85,6 +85,33 @@ describe("KitZodExpressInterceptor", () => {
       },
     );
 
+    it("never echoes the request, even with Zod 4's reportInput", async () => {
+      const { status, body } = await post(createApp, (input) =>
+        z4.object({ email: z4.string() }).parse(input, { reportInput: true }),
+      );
+      expect(status).toBe(400);
+      expect(body.details).toEqual({
+        issues: [
+          {
+            code: "invalid_type",
+            path: ["email"],
+            expected: "string",
+            message: "Invalid input: expected string, received number",
+          },
+        ],
+      });
+    });
+
+    it("answers a BigInt limit as JSON, not the framework's page", async () => {
+      const { status, body } = await post(createApp, (input) =>
+        z4.object({ email: z4.coerce.bigint().min(BigInt(5)) }).parse(input),
+      );
+      expect(status).toBe(400);
+      expect(body.details).toMatchObject({
+        issues: [{ code: "too_small", minimum: "5", path: ["email"] }],
+      });
+    });
+
     it("uses the message and status from the options", async () => {
       const { status, body } = await post(createApp, parsers["zod 4"], {
         options: { message: "Invalid user", statusCode: 422 },

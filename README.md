@@ -31,7 +31,7 @@ _Built for Express projects using [`http-error-kit`][http-error-kit], this inter
 - **Every Zod build** – Zod 3, Zod 4 and Zod Mini, from ES modules and CommonJS, on Express 4 and 5
 - **Configurable Options** – Customize the error message and HTTP status code (e.g. 422 Unprocessable Entity)
 - **Built on WTHek stack** – Fully compatible with `@wthek/express-middleware`
-- **Keeps raw Zod issues** – Sends all validation issue data in structured `details`
+- **Safe Zod issues** – Sends Zod's validation issues in `details.issues`, without the request's values
 - **Plug-and-play logic** – Minimal setup, no need to wrap schema validation manually
 - **Composable** – Can be used alongside `@wthek/*-middleware` extension
 
@@ -159,6 +159,8 @@ A body that fails `z.object({ age: z.number().min(18) })` with `{ "age": 16 }` t
 ## Migrating from 1.x
 
 - **More Zod builds are recognised** (through `@wthek/zod-transformer` 2.0). 1.x missed errors from Zod 3, `zod/v3`, `zod/mini` or another copy of Zod, which then reached your error handler as unknown errors, usually a `500`.
+- **Issues no longer echo the request (security).** Through `@wthek/zod-transformer` 2.0, `details.issues` leaves out what Zod copies from the request: `input` (Zod 4's `reportInput`), `received`, unrecognized `keys` and nested union issues. 1.x sent them, so with `reportInput` a rejected password went back to the client.
+- **BigInt limits are sent as strings.** In 1.x a failing `z.bigint().min(5n)` got Express's HTML error page, because the BigInt could not be sent as JSON.
 - **Requires `http-error-kit` 2.x**, as a peer dependency.
 
 ## AI Agent Integration
