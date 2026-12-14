@@ -67,6 +67,8 @@ async function post(
     });
     return { status: res.status, body: (await res.json()) as IReply["body"] };
   } finally {
+    // fetch keeps the connection alive; Node 18's close() waits for it.
+    server.closeIdleConnections?.();
     await new Promise((resolve) => server.close(resolve));
   }
 }
