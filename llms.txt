@@ -3,11 +3,11 @@
 > Express middleware interceptor that transforms Zod validation errors into structured `http-error-kit` errors.
 
 ## Overview
-`@wthek/zod-express-interceptor` acts as a bridge between Zod validation and Express error handling. It intercepts errors passed to `next(err)`, transforms any `ZodError` into a `KitHttpError` (retaining all validation issues), and forwards non-Zod errors untouched.
+`@wthek/zod-express-interceptor` acts as a bridge between Zod validation and Express error handling. It intercepts errors passed to `next(err)`, transforms any Zod error (Zod 3, Zod 4, Zod Mini; ES modules and CommonJS) into a `KitHttpError` (retaining all validation issues), and forwards non-Zod errors untouched. Works on Express 4 and 5. Requires `http-error-kit` 2.x as a peer dependency.
 
 ## Installation
 ```bash
-npm install @wthek/zod-express-interceptor @wthek/zod-transformer @wthek/express-middleware http-error-kit http-response-status-code
+npm install @wthek/zod-express-interceptor @wthek/express-middleware http-error-kit
 ```
 
 ## Quick Start
@@ -57,3 +57,9 @@ Returns a 4-argument Express error-handling middleware: `(error, req, res, next)
 2. Forward validation errors via `next(error)` in synchronous catch blocks or async handlers.
 3. Non-Zod errors pass through unchanged, allowing them to reach standard downstream error handlers.
 
+
+## Changes in 2.0
+
+- Recognises Zod 3, `zod/v3`, `zod/mini` and other copies of Zod (1.x missed them, so they became 500s).
+- `details.issues` never echoes the request: `input`, `received`, unrecognized `keys` and nested union issues are left out (through `@wthek/zod-transformer` 2.0). BigInt limits are strings.
+- Requires `http-error-kit` 2.x; tested on Express 4 and 5.
